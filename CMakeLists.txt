@@ -1,0 +1,6 @@
+cmake_minimum_required(VERSION 3.16)
+project(OS_kyrsach LANGUAGES CXX)
+add_executable(scheduler main.cpp graph.cpp scheduler.cpp)
+target_compile_features(scheduler PRIVATE cxx_std_17)
+target_compile_options(scheduler PRIVATE -Wall -Wextra -Wpedantic)
+file(COPY examples DESTINATION ${CMAKE_CURRENT_BINARY_DIR})
