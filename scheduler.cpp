@@ -1,6 +1,7 @@
 #include "graph.h"
 #include <cerrno>
 #include <csignal>
+#include <cstddef>
 #include <cstdio>
 #include <iostream>
 #include <stdexcept>
@@ -9,16 +10,14 @@
 #include <unistd.h>
 #include <vector>
 
-using namespace std;
-
 struct Process {
     pid_t pid;
-    const string* name;
+    const std::string* name;
 };
 
-static pid_t startJob(const string& command) {
+static pid_t startJob(const std::string& command) {
     pid_t pid = fork();
-    if (pid < 0) throw system_error(errno, generic_category(), "fork");
+    if (pid < 0) throw std::system_error(errno, std::generic_category(), "fork");
     if (pid == 0) {
         if (setpgid(0, 0) == -1) {
             perror("setpgid");
@@ -39,38 +38,38 @@ static pid_t waitFor(pid_t pid, int& status) {
     return result;
 }
 
-static const string& removeFinished(vector<Process>& running, pid_t pid) {
+static const std::string& removeFinished(std::vector<Process>& running, pid_t pid) {
     for (auto it = running.begin(); it != running.end(); ++it) {
         if (it->pid == pid) {
-            const string& name = *it->name;
+            const std::string& name = *it->name;
             running.erase(it);
             return name;
         }
     }
-    throw runtime_error("unknown process");
+    throw std::runtime_error("unknown process");
 }
 
 static void stopGroup(pid_t pid) {
     if (kill(-pid, SIGKILL) == -1 && errno != ESRCH) perror("kill group");
 }
 
-static void stopAll(const vector<Process>& running) {
+static void stopAll(const std::vector<Process>& running) {
     for (const auto& proc : running) stopGroup(proc.pid);
     for (const auto& proc : running) {
         int status;
         if (waitFor(proc.pid, status) == -1) perror("waitpid");
-        else cout << "STOP " << *proc.name << " pid=" << proc.pid << endl;
+        else std::cout << "STOP " << *proc.name << " pid=" << proc.pid << std::endl;
     }
 }
 
 void run(const Graph& graph, int limit) {
-    vector<Process> running;
+    std::vector<Process> running;
     running.reserve(graph.size());
-    set<string> started, done;
+    std::set<std::string> started, done;
     try {
         while (done.size() < graph.size()) {
             for (const auto& [name, job] : graph) {
-                if (running.size() >= static_cast<size_t>(limit)) break;
+                if (running.size() >= static_cast<std::size_t>(limit)) break;
                 if (started.count(name)) continue;
                 bool ready = true;
                 for (const auto& dep : job.dependencies)
@@ -82,25 +81,25 @@ void run(const Graph& graph, int limit) {
                 if (setpgid(pid, pid) == -1 && errno != EACCES && errno != ESRCH) {
                     int error = errno;
                     if (kill(pid, SIGKILL) == -1 && errno != ESRCH) perror("kill");
-                    throw system_error(error, generic_category(), "setpgid");
+                    throw std::system_error(error, std::generic_category(), "setpgid");
                 }
-                cout << "START " << name << " pid=" << pid << endl;
+                std::cout << "START " << name << " pid=" << pid << std::endl;
             }
-            if (running.empty()) throw runtime_error("no ready jobs");
+            if (running.empty()) throw std::runtime_error("no ready jobs");
             int status;
             pid_t pid = waitFor(-1, status);
-            if (pid < 0) throw system_error(errno, generic_category(), "waitpid");
-            const string& name = removeFinished(running, pid);
+            if (pid < 0) throw std::system_error(errno, std::generic_category(), "waitpid");
+            const std::string& name = removeFinished(running, pid);
             if (!WIFEXITED(status) || WEXITSTATUS(status) != 0) {
                 stopGroup(pid);
-                cout << "FAIL " << name << " pid=" << pid;
-                if (WIFEXITED(status)) cout << " exit=" << WEXITSTATUS(status);
-                else if (WIFSIGNALED(status)) cout << " signal=" << WTERMSIG(status);
-                cout << endl;
-                throw runtime_error("job failed: " + name);
+                std::cout << "FAIL " << name << " pid=" << pid;
+                if (WIFEXITED(status)) std::cout << " exit=" << WEXITSTATUS(status);
+                else if (WIFSIGNALED(status)) std::cout << " signal=" << WTERMSIG(status);
+                std::cout << std::endl;
+                throw std::runtime_error("job failed: " + name);
             }
             done.insert(name);
-            cout << "DONE " << name << " pid=" << pid << endl;
+            std::cout << "DONE " << name << " pid=" << pid << std::endl;
         }
     } catch (...) {
         stopAll(running);
